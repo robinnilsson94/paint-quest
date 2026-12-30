@@ -10,7 +10,8 @@ const matrix = new Matrix4();
 const position = new Vector3(), scale = new Vector3(), direction = new Vector3();
 const quaternion = new Quaternion();
 
-interface Before { trigger: boolean; grip: boolean; a: boolean; b: boolean; stick: boolean }
+interface Actions { renew(): void; save(): void }
+interface Before { trigger: boolean; grip: boolean; press: boolean; a: boolean; b: boolean; stick: boolean }
 
 /** Quest-kontrollerna: penseln i ena handen, knappar för byte och flytt. */
 export class Controls {
@@ -23,8 +24,10 @@ export class Controls {
   private readonly marker: Mesh;
   private readonly hint = new Label(0.42, 0.075, 1024);
   private hinted: boolean | null = null;
+  private readonly message = new Label(0.24, 0.035, 768);
+  private messageLeft = 0;
 
-  constructor(private readonly renderer: WebGLRenderer, studio: Studio, private readonly painter: Painter) {
+  constructor(private readonly renderer: WebGLRenderer, studio: Studio, private readonly painter: Painter, private readonly actions: Actions) {
     this.placement = new Placement(studio.setup);
     this.marker = new Mesh(
       new RingGeometry(0.03, 0.036, 40).rotateX(-Math.PI / 2),
@@ -35,7 +38,15 @@ export class Controls {
     this.hint.mesh.position.set(0, 0.06, 0.24);
     this.hint.mesh.rotation.x = -0.6;
     this.hint.mesh.visible = false;
-    studio.setup.add(this.marker, this.hint.mesh);
+    this.message.mesh.position.set(0, 0.45, -0.13);
+    this.message.mesh.visible = false;
+    studio.setup.add(this.marker, this.hint.mesh, this.message.mesh);
+  }
+
+  /** Visar ett kort besked ovanför duken. */
+  say(text: string): void {
+    this.message.write(text);
+    this.messageLeft = 2.5;
   }
 
   start(): void {
@@ -47,7 +58,7 @@ export class Controls {
 
   stop(): void {
     this.placement.reset();
-    this.marker.visible = this.hint.mesh.visible = false;
+    this.marker.visible = this.hint.mesh.visible = this.message.mesh.visible = false;
     this.painter.hold(false);
   }
 
@@ -63,7 +74,7 @@ export class Controls {
       const pad = source.gamepad!;
       const down = (i: number): boolean => pad.buttons[i]?.pressed ?? false;
       const x = pad.axes[2] ?? 0, y = pad.axes[3] ?? 0;
-      const now: Before = { trigger: down(0), grip: down(1), a: down(4), b: down(5), stick: Math.abs(x) > 0.6 };
+      const now: Before = { trigger: down(0), grip: down(1), press: down(3), a: down(4), b: down(5), stick: Math.abs(x) > 0.6 };
       const old = this.before.get(source.handedness) ?? now;
       this.before.set(source.handedness, now);
       const pulled = now.trigger && !old.trigger, gripped = now.grip && !old.grip;
@@ -91,6 +102,7 @@ export class Controls {
       direction.set(0, 0, -1).applyQuaternion(quaternion);
       position.addScaledVector(direction, 0.05);
       if (now.stick && !old.stick) { this.painter.select(this.painter.active + Math.sign(x)); buzz(source, 0.35, 20); }
+      if (now.press && !old.press) { this.actions.save(); buzz(source, 0.5, 40); }
       if (now.a && !old.a) { this.painter.select(this.painter.active + 1); buzz(source, 0.35, 20); }
       if (pulled || gripped) {
         const found = this.painter.inJar(position);
@@ -108,7 +120,7 @@ export class Controls {
       this.holding += dt;
       if (this.holding > HOLD && !this.renewed) {
         this.renewed = true;
-        this.painter.renew();
+        this.actions.renew();
         for (const source of sources) buzz(source, 0.8, 90);
       }
     } else {
@@ -117,6 +129,8 @@ export class Controls {
       this.renewed = false;
     }
     this.placement.follow(frame, space);
+    this.messageLeft -= dt;
+    this.message.mesh.visible = this.messageLeft > 0;
     const { active, onSurface } = this.placement;
     this.hint.mesh.visible = active;
     if (active && this.hinted !== onSurface) {

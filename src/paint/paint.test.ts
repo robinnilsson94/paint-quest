@@ -53,6 +53,49 @@ describe('pigment', () => {
   });
 });
 
+describe('torkning', () => {
+  const canvas = (): PaintSurface => new PaintSurface({ width: 0.12, height: 0.08, cell: 0.0004, ground, toothRoughness: 0.9, reliefMax: 6000, dries: true });
+  const wait = (surface: PaintSurface, seconds: number): void => { for (let t = 0; t < seconds; t += 0.1) surface.update(0.1, null); };
+  const center = (s: PaintSurface): number => ((s.rows / 2) * s.columns + s.columns / 2) * 4;
+
+  it('färgen är våt först och torr efter någon minut, utan att ändra kulör', () => {
+    const surface = canvas();
+    drag(loaded(RED), surface, -0.04, 0.04);
+    surface.compose();
+    const before = [...surface.color.slice(center(surface), center(surface) + 3)];
+    wait(surface, 30);
+    expect(sum(surface.film)).toBeGreaterThan(0);
+    wait(surface, 120);
+    expect(sum(surface.film)).toBe(0);
+    surface.compose();
+    surface.color.slice(center(surface), center(surface) + 3).forEach((v, i) => expect(Math.abs(v - before[i]!)).toBeLessThan(3));
+  });
+  it('torr färg smutsar inte ner penseln', () => {
+    const surface = canvas();
+    drag(loaded(YELLOW), surface, -0.04, 0.04);
+    wait(surface, 150);
+    const brush = loaded(BLUE);
+    drag(brush, surface, -0.04, 0.04);
+    expect(pigmentOnBrush(brush, YELLOW)).toBe(0);
+  });
+  it('en sparad målning ser likadan ut när den öppnas', () => {
+    const surface = canvas(), copy = canvas();
+    drag(loaded(RED), surface, -0.04, 0.04);
+    copy.restore(surface.snapshot());
+    copy.compose(); surface.compose();
+    let worst = 0;
+    for (let i = 0; i < copy.color.length; i++) if (i % 4 !== 3) worst = Math.max(worst, Math.abs(copy.color[i]! - surface.color[i]!));
+    expect(worst).toBeLessThan(4);
+  });
+  it('håller isär områden långt ifrån varandra', () => {
+    const surface = canvas();
+    surface.compose();
+    surface.touch(0, 0, 20, 5);
+    surface.touch(200, 150, 220, 160);
+    expect(surface.compose()).toHaveLength(2);
+  });
+});
+
 describe('pensel', () => {
   it('ingen färg försvinner eller uppstår när man målar', () => {
     const brush = loaded(RED), surface = plain();

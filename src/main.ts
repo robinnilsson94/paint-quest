@@ -1,4 +1,6 @@
 import { NeutralToneMapping, PerspectiveCamera, WebGLRenderer } from 'three';
+import { Keeper } from './gallery/keeper';
+import { setupGallery } from './gallery/page';
 import { setupMouse } from './mouse';
 import { Painter } from './painter';
 import { Label } from './scene/label';
@@ -26,7 +28,26 @@ async function start(): Promise<void> {
   const camera = new PerspectiveCamera(45, 1, 0.02, 20);
   const studio = new Studio(renderer);
   const painter = new Painter(studio, renderer);
-  const controls = new Controls(renderer, studio, painter);
+  const saveFailed = (error: unknown): void => {
+    console.error(error);
+    status.textContent = `Målningen kunde inte sparas eller öppnas: ${error instanceof Error ? error.message : error}`;
+    controls.say('Målningen kunde inte sparas');
+  };
+  const keeper = new Keeper(studio.canvas.surface, saveFailed);
+  /** Ny duk och rent vatten. Penslarna behåller sin färg. */
+  const renew = (): void => {
+    keeper.fresh().then((saved) => {
+      painter.cup.clear();
+      controls.say(saved ? 'Ny duk. Den förra är sparad.' : 'Ny duk');
+    }).catch(saveFailed);
+  };
+  const save = (): void => {
+    keeper.save().then((saved) => controls.say(saved ? 'Målningen är sparad' : 'Inget nytt att spara')).catch(saveFailed);
+  };
+  const controls = new Controls(renderer, studio, painter, { renew, save });
+  setupGallery(keeper, saveFailed);
+  // Sidan kan stängas när som helst, till exempel när headsetet tas av.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keeper.save().catch(saveFailed); });
 
   const desk = (): void => {
     const aspect = innerWidth / innerHeight;
@@ -43,7 +64,7 @@ async function start(): Promise<void> {
   desk();
   addEventListener('resize', () => { if (!renderer.xr.isPresenting) desk(); });
   const mouse = setupMouse(renderer.domElement, camera, studio, painter);
-  document.querySelector('#clear')!.addEventListener('click', () => painter.renew());
+  document.querySelector('#clear')!.addEventListener('click', renew);
   document.querySelector('#size')!.addEventListener('click', () => painter.select(painter.active + 1));
 
   // Liten mätare på lappens kant, så att det går att se om bilden hackar.
@@ -60,6 +81,7 @@ async function start(): Promise<void> {
     if (renderer.xr.isPresenting) controls.update(dt);
     else mouse(dt);
     painter.update(dt);
+    keeper.update(dt, painter.feel.contact > 0);
     renderer.render(studio.scene, camera);
     meter.mesh.visible = renderer.xr.isPresenting;
     frames++;
@@ -69,9 +91,9 @@ async function start(): Promise<void> {
     frames = worst = 0;
     since = milliseconds;
   });
-  if (import.meta.env.DEV) Object.assign(window, { app: { renderer, studio, painter, controls, camera } });
+  if (import.meta.env.DEV) Object.assign(window, { app: { keeper, renderer, studio, painter, controls, camera } });
 
-  await setupEntry(renderer, () => controls.start(), () => { controls.stop(); desk(); });
+  await setupEntry(renderer, () => controls.start(), () => { controls.stop(); desk(); keeper.save().catch(saveFailed); });
 }
 
 async function setupEntry(renderer: WebGLRenderer, onStart: () => void, onEnd: () => void): Promise<void> {

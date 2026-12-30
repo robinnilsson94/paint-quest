@@ -8,3 +8,15 @@ button { pointer-events: auto; font: inherit; font-weight: 600; padding: 11px 18
 #enter { background: #1f4f8a; color: #fff; }
 #enter:disabled { display: none; }
 button:focus-visible { outline: 3px solid #1f4f8a; outline-offset: 2px; }
+canvas { z-index: 0; }
+header { z-index: 1; }
+dialog { box-sizing: border-box; width: min(1000px, 94vw); max-height: 88vh; border: 0; border-radius: 12px; padding: 24px; background: #f3efe6; color: inherit; overflow: auto; }
+dialog::backdrop { background: #25211c99; }
+dialog h2 { font: 600 24px Georgia, serif; margin: 0 0 16px; }
+dialog #close { position: absolute; top: 18px; right: 20px; }
+dialog ul { list-style: none; margin: 0 0 18px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 24px; }
+dialog li { display: grid; gap: 8px; align-content: start; }
+dialog img { width: 100%; aspect-ratio: 4 / 3; box-shadow: 0 2px 8px #25211c44; }
+dialog li div { display: flex; flex-wrap: wrap; gap: 8px; }
+dialog button, dialog a { background: #ddd5c5; color: inherit; border-radius: 8px; padding: 10px 14px; font-weight: 600; text-decoration: none; }
+dialog a:focus-visible { outline: 3px solid #1f4f8a; outline-offset: 2px; }

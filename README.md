@@ -16,8 +16,13 @@ En målarapp i mixed reality för Meta Quest 3, byggd med WebXR, TypeScript, Thr
 | Rör om i vattnet | Tvättar penseln |
 | Spak i sidled, A/X, eller rör en pensel i burken och tryck | Byter pensel, 3–38 mm |
 | Avtryckaren på andra kontrollen | Byter hand |
+| Tryck in spaken | Sparar målningen. Det sker också av sig självt |
 | B/Y | Flyttar uppställningen |
 | Håll in B/Y | Ny duk och rent vatten |
+
+Färg på duken torkar efter en till två minuter. Sedan täcker nästa lager i stället för att blandas. Paletten hålls fuktig.
+
+Målningarna sparas i webbläsaren på enheten (IndexedDB) och finns under **Mina målningar**, där de kan öppnas och laddas ner som PNG.
 
 Utan headset går det att prova med musen.
 
@@ -39,6 +44,7 @@ npm test
 | `src/paint/surface.ts` | Våt färg på duk och palett, ruta för ruta |
 | `src/paint/brush.ts` | Penselns strån, färgutbyte och tvätt |
 | `src/painter.ts` | Kopplar ihop pensel, duk, palett och vatten |
+| `src/gallery/` | Sparade målningar |
 | `src/scene/` | Det som syns |
 | `src/xr/` | Kontroller och placering i rummet |
 

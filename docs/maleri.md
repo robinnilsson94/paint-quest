@@ -7,7 +7,9 @@ All mängd färg mäts i µm höjd per ruta. En ruta på duken är 0,31 mm. Inge
 - **Duken.** En torr eller lätt pensel når bara trådarnas toppar. Mycket färg fyller även groparna.
 - **Vatten.** Tunnar ut färgen och dunstar.
 
-Förenklingar: färgen torkar inte, den rinner inte, och vattnet i glaset är inte en vätskesimulering.
+- **Torkning.** Färg som får vara i fred i 50–120 sekunder, beroende på tjocklek, bakas in i underlaget. Riktig akryl torkar långsammare, men så länge vill ingen vänta. Paletten torkar inte.
+
+Förenklingar: färgen rinner inte, och vattnet i glaset är inte en vätskesimulering.
 
 ## Källor
 

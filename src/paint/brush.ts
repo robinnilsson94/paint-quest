@@ -200,7 +200,7 @@ export class Brush {
   private drag(surface: PaintSurface, i: number, x0: number, y0: number, x1: number, y1: number, contact: number, side: number): void {
     const { tip, store, tipSum, storeSum, channels } = this;
     const active = channels.length, share = DEPOSIT * this.flow[i]!;
-    const { columns, rows, cell, paint, film, tooth } = surface;
+    const { columns, rows, cell, paint, film, tooth, touched, clock } = surface;
     let cx = x0 / cell + columns / 2 - 0.5, cy = y0 / cell + rows / 2 - 0.5;
     const dx = (x1 - x0) / cell, dy = (y1 - y0) / cell, distance = Math.hypot(dx, dy);
     // Även en stilla pensel byter lite färg.
@@ -268,12 +268,15 @@ export class Brush {
           if (plowed) sideTotal += paint[side + c] = paint[side + c]! + away;
         }
         film[at] = filmTotal;
-        if (plowed) film[side / CHANNELS] = sideTotal;
+        touched[at] = clock;
+        if (plowed) { film[side / CHANNELS] = sideTotal; touched[side / CHANNELS] = clock; }
         if (paint[o + WATER]! > 0.5) surface.wet();
       }
       tipSum[i] = tipTotal;
     }
-    if (maxX >= 0) surface.touch(minX, minY, maxX, maxY);
+    if (maxX < 0) return;
+    surface.touch(minX, minY, maxX, maxY);
+    surface.edits++;
   }
 
   /** Inne i borsten rinner färgen långsamt ihop mellan stråna. */

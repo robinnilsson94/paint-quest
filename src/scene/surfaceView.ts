@@ -2,7 +2,7 @@ import {
   Box2, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NoColorSpace, RGBAFormat,
   SRGBColorSpace, UnsignedByteType, Vector2, type WebGLRenderer,
 } from 'three';
-import type { PaintSurface } from '../paint/surface';
+import type { PaintSurface, Rect } from '../paint/surface';
 
 /** Visar en målad yta. Bara det område som ändrats skickas till grafikkortet. */
 export class SurfaceView {
@@ -46,13 +46,16 @@ export class SurfaceView {
   }
 
   update(renderer: WebGLRenderer): void {
-    const rect = this.surface.compose();
+    const areas = this.surface.compose();
     if (!this.ready) {
       for (const texture of this.targets) renderer.initTexture(texture);
       this.ready = true;
       return;
     }
-    if (!rect) return;
+    for (const rect of areas) this.send(renderer, rect);
+  }
+
+  private send(renderer: WebGLRenderer, rect: Rect): void {
     this.region.min.set(rect.x0, rect.y0);
     this.region.max.set(rect.x1 + 1, rect.y1 + 1);
     this.corner.set(rect.x0, rect.y0);

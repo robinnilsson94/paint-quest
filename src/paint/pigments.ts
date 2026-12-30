@@ -69,3 +69,8 @@ const SRGB = Uint8Array.from({ length: STEPS + 1 }, (_, i) => {
   return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
 });
 export const toSrgb = (v: number): number => SRGB[v <= 0 ? 0 : v >= 1 ? STEPS : (v * STEPS + 0.5) | 0]!;
+/** Från en byte i sRGB till linjärt ljus. */
+export const fromSrgb = Float32Array.from({ length: 256 }, (_, i) => {
+  const v = i / 255;
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+});

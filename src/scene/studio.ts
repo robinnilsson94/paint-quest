@@ -75,7 +75,7 @@ export class Studio {
   private buildCanvas(wood: CanvasTexture): SurfaceView {
     const { width, height, depth, tilt, bottom, z } = CANVAS;
     const surface = new PaintSurface({
-      width, height, cell: 0.4 / 1280, toothRoughness: 0.92, toothHeight: 55, emboss: 2.4, reliefMax: RELIEF, tooth: weave,
+      width, height, cell: 0.4 / 1280, toothRoughness: 0.92, toothHeight: 55, emboss: 2.4, dries: true, reliefMax: RELIEF, tooth: weave,
       ground: (_x, _y, out) => { out[0] = 0.86; out[1] = 0.85; out[2] = 0.82; },
     });
     const view = new SurfaceView(surface, new PlaneGeometry(width, height));
@@ -236,15 +236,16 @@ export class Studio {
       ['Tvätta', 'Rör om i vattnet tills borsten är ren.'],
       ['Byt pensel', 'Spak åt sidan, eller rör en pensel i burken och tryck.'],
       ['Byt hand', 'Avtryckaren på andra kontrollen.'],
+      ['Spara', 'Tryck in spaken. Allt sparas också av sig självt.'],
       ['Flytta allt', 'B eller Y.'],
       ['Ny duk, nytt vatten', 'Håll in B eller Y.'],
     ];
     rows.forEach(([title, text], i) => {
-      const y = 172 + i * 72;
+      const y = 165 + i * 65;
       c.font = '600 31px system-ui, sans-serif';
       c.fillText(title!, 60, y);
       c.font = '27px system-ui, sans-serif';
-      c.fillText(text!, i === 7 ? 380 : 250, y);
+      c.fillText(text!, i === 8 ? 380 : 250, y);
     });
     const texture = new CanvasTexture(canvas);
     texture.colorSpace = SRGBColorSpace;

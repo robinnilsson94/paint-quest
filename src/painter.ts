@@ -138,12 +138,6 @@ export class Painter {
     studio.updateCup(this.cup, dt, this.stir);
   }
 
-  /** Ny duk och rent vatten. Penslarna behåller sin färg. */
-  renew(): void {
-    this.studio.canvas.surface.clear();
-    this.cup.clear();
-  }
-
   private putBack(): void {
     this.views.forEach((view, i) => {
       if (this.held && i === this.active) {
