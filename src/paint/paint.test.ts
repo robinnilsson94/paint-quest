@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { Brush, BRUSHES, Cup, MAX_PRESS } from './brush';
-import { CHANNELS, filmColor, PIGMENTS } from './pigments';
+import { MEDIUMS } from './medium';
+import { CHANNELS, filmColor, PIGMENTS, useMedium, WATER } from './pigments';
 import { PaintSurface } from './surface';
 
 const WHITE = 0, YELLOW = 1, RED = 2, BLUE = 5;
@@ -55,7 +56,7 @@ describe('pigment', () => {
 
 describe('torkning', () => {
   const canvas = (): PaintSurface => new PaintSurface({ width: 0.12, height: 0.08, cell: 0.0004, ground, toothRoughness: 0.9, reliefMax: 6000, dries: true });
-  const wait = (surface: PaintSurface, seconds: number): void => { for (let t = 0; t < seconds; t += 0.1) surface.update(0.1, null); };
+  const wait = (surface: PaintSurface, seconds: number): void => { for (let t = 0; t < seconds; t += 0.1) surface.update(0.1); };
   const center = (s: PaintSurface): number => ((s.rows / 2) * s.columns + s.columns / 2) * 4;
 
   it('färgen är våt först och torr efter någon minut, utan att ändra kulör', () => {
@@ -93,6 +94,81 @@ describe('torkning', () => {
     surface.touch(0, 0, 20, 5);
     surface.touch(200, 150, 220, 160);
     expect(surface.compose()).toHaveLength(2);
+  });
+});
+
+describe('tub och klick', () => {
+  it('en klick tar slut och kan fyllas på ur tuben', () => {
+    const pot = plain([{ pigment: RED, x: 0, y: 0, radius: 0.012, height: 1500 }]);
+    const start = sum(pot.film);
+    const brush = new Brush(BRUSHES[3]!);
+    for (let i = 0; i < 12; i++) drag(brush, pot, -0.015, 0.015);
+    for (let t = 0; t < 5; t += 0.1) pot.update(0.1);
+    // En del följer med penseln, resten är utsmetat. Klicken växer inte tillbaka.
+    expect(sum(pot.film)).toBeLessThan(start * 0.8);
+    const middle = (): number => {
+      let n = 0;
+      for (let y = 88; y < 112; y++) for (let x = 138; x < 162; x++) n += pot.film[y * pot.columns + x]! / 576;
+      return n;
+    };
+    expect(middle()).toBeLessThan(800);
+    const before = sum(pot.paint);
+    for (let i = 0; i < 45; i++) { pot.pour(0, 0, RED, 80000); pot.update(1 / 90); }
+    expect(sum(pot.paint) / (before + 45 * 80000)).toBeCloseTo(1, 2);
+    for (let i = 0; i < 90; i++) pot.update(1 / 90);
+    // Klumpen har flutit ut i stället för att bli en spik.
+    expect(Math.max(...pot.film)).toBeLessThan(9000);
+  });
+});
+
+describe('akvarell', () => {
+  afterEach(() => useMedium(MEDIUMS.acrylic));
+  const paper = (): PaintSurface => new PaintSurface({ width: 0.06, height: 0.06, cell: 0.0004, ground, toothRoughness: 0.9, reliefMax: 6000, dries: true });
+  const puddle = (s: PaintSurface, x: number, pigment: number): void => {
+    for (let dy = -12; dy <= 12; dy++) for (let dx = -12; dx <= 12; dx++) {
+      const i = (75 + dy) * s.columns + x + dx;
+      s.paint[i * CHANNELS + pigment] = 12; s.paint[i * CHANNELS + WATER] = 60; s.film[i] = 72;
+      s.used[pigment] = s.used[WATER] = true;
+      s.wet(x + dx, 75 + dy);
+    }
+  };
+  it('våta fläckar flyter ihop utan att pigment försvinner', () => {
+    useMedium(MEDIUMS.watercolor);
+    const s = paper();
+    puddle(s, 60, BLUE); puddle(s, 86, YELLOW);
+    const amount = (p: number): number => { let n = 0; for (let i = p; i < s.paint.length; i += CHANNELS) n += s.paint[i]!; return n; };
+    const before = amount(BLUE);
+    for (let i = 0; i < 200; i++) s.update(1 / 90);
+    expect(amount(BLUE) / before).toBeCloseTo(1, 2);
+    let both = 0;
+    for (let i = 0; i < s.film.length; i++) if (s.paint[i * CHANNELS + BLUE]! > 0.5 && s.paint[i * CHANNELS + YELLOW]! > 0.5) both++;
+    expect(both).toBeGreaterThan(20);
+    expect(s.film.every((v) => Number.isFinite(v) && v >= 0)).toBe(true);
+  });
+  it('en torr pensel får knappt med sig färg, en blöt får det', () => {
+    useMedium(MEDIUMS.watercolor);
+    const pot = plain([{ pigment: BLUE, x: 0, y: 0, radius: 0.03, height: 3500 }]);
+    const dry = new Brush(BRUSHES[2]!), wet = new Brush(BRUSHES[2]!);
+    for (let i = 0; i < 60; i++) wet.wash(1 / 90, 0.1, new Cup());
+    drag(dry, pot, -0.02, 0.02); drag(wet, pot, -0.02, 0.02);
+    expect(pigmentOnBrush(wet, BLUE)).toBeGreaterThan(pigmentOnBrush(dry, BLUE) * 5);
+  });
+});
+
+describe('genomskinligt lager', () => {
+  it('är osynligt utan färg och täcker där det är målat, även när det torkat', () => {
+    const s = new PaintSurface({ width: 0.12, height: 0.08, cell: 0.0008, clear: true, dries: true, toothRoughness: 0.4, reliefMax: 6000 });
+    s.compose();
+    expect(s.color[3]).toBe(0);
+    drag(loaded(RED), s, -0.04, 0.04);
+    const o = ((s.rows / 2) * s.columns + s.columns / 2) * 4;
+    s.compose();
+    const [r, g, , a] = s.color.slice(o, o + 4);
+    expect(a).toBeGreaterThan(200);
+    expect(r).toBeGreaterThan(g! * 3);
+    s.bake(); s.compose();
+    expect(sum(s.film)).toBe(0);
+    expect(Math.abs(s.color[o + 3]! - a!)).toBeLessThan(3);
   });
 });
 

@@ -1,6 +1,6 @@
 # Så fungerar måleriet
 
-All mängd färg mäts i µm höjd per ruta. En ruta på duken är 0,31 mm. Inget pigment försvinner när man målar: det som lämnar penseln hamnar på duken och tvärtom (testat i `paint.test.ts`). Undantaget är färgklickarna, som fylls på.
+All mängd färg mäts i µm höjd per ruta. En ruta på duken är 0,31 mm. Inget pigment försvinner när man målar: det som lämnar penseln hamnar på duken och tvärtom (testat i `paint.test.ts`). Klickarna på paletten tar därför slut och fylls på ur tuberna.
 
 - **Blandning.** Pigment absorberar och sprider ljus (Kubelka–Munk), räknat i tre band. Därför ger blått och gult grönt, och tunn färg låter duken lysa igenom.
 - **Penseln.** Varje strå simuleras. Det böjs, släpar efter handen och bär sin egen färg. En tunn film i spetsen byter färg med duken direkt, och ett förråd längre in matar spetsen långsamt. Därför blir spetsen smutsig först och hela penseln först efter ett tag.
@@ -9,7 +9,10 @@ All mängd färg mäts i µm höjd per ruta. En ruta på duken är 0,31 mm. Inge
 
 - **Torkning.** Färg som får vara i fred i 50–120 sekunder, beroende på tjocklek, bakas in i underlaget. Riktig akryl torkar långsammare, men så länge vill ingen vänta. Paletten torkar inte.
 
-Förenklingar: färgen rinner inte, och vattnet i glaset är inte en vätskesimulering.
+- **Färgtyper.** Akryl är tjock och ligger kvar där den hamnar. Akvarell är genomskinlig, flyter ut i vattnet, samlar pigment i kanterna och blir kornig. Vattenfärg är täckande och matt.
+- **Andra ytor.** Trä, glas, porslin, papper och bord har egna genomskinliga färglager som skapas först när man målar på dem.
+
+Förenklingar: akryl rinner inte, torkad akvarell går inte att lösa upp igen, och vattnet i glaset är inte en vätskesimulering. Tuber och penselskaft går inte att måla på.
 
 ## Källor
 

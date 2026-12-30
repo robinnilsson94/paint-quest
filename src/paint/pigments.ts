@@ -1,3 +1,5 @@
+import { MEDIUMS, type Medium } from './medium';
+
 /**
  * Färg blandas som riktiga pigment, inte som ljus. Kubelka–Munk: varje pigment absorberar (K) och sprider (S),
  * och i en blandning summeras K och S efter mängd. Därför blir blått och gult grönt.
@@ -28,10 +30,16 @@ export const CHANNELS = WATER + 1;
 
 const K = new Float64Array(CHANNELS * 3);
 const S = new Float64Array(CHANNELS);
-PIGMENTS.forEach(({ masstone, scatter }, i) => {
-  S[i] = scatter;
-  masstone.forEach((r, band) => { K[i * 3 + band] = (scatter * (1 - r) ** 2) / (2 * r); });
-});
+/** Färgtypen som används nu. Den gäller all våt färg, så gammal färg ska torkas före ett byte. */
+export let medium: Medium = MEDIUMS.acrylic;
+export function useMedium(next: Medium): void {
+  medium = next;
+  PIGMENTS.forEach(({ masstone, scatter }, i) => {
+    S[i] = scatter * next.scatter;
+    masstone.forEach((r, band) => { K[i * 3 + band] = (scatter * next.absorb * (1 - r) ** 2) / (2 * r); });
+  });
+}
+useMedium(medium);
 
 /** Ljuset som ett färglager på ett underlag kastar tillbaka, linjär RGB. */
 export function filmColor(paint: ArrayLike<number>, at: number, r: number, g: number, b: number, out: Float64Array): void {
@@ -44,7 +52,7 @@ export function filmColor(paint: ArrayLike<number>, at: number, r: number, g: nu
     kg += amount * K[i * 3 + 1]!;
     kb += amount * K[i * 3 + 2]!;
   }
-  if (s < 1e-5) {
+  if (s < 1e-7) {
     out[0] = r; out[1] = g; out[2] = b;
     return;
   }
@@ -57,6 +65,7 @@ function film(s: number, k: number, under: number): number {
   const a = 1 + k / s;
   const b = Math.sqrt(a * a - 1);
   const x = b * s;
+  if (x < 1e-6) return under;
   if (x > 7) return a - b;
   const e = Math.exp(-2 * x);
   const bcoth = (b * (1 + e)) / (1 - e);

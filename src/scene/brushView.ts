@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, CylinderGeometry, DynamicDrawUsage, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, Vector2,
+  BufferAttribute, BufferGeometry, CanvasTexture, CylinderGeometry, DynamicDrawUsage, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, SplineCurve, SRGBColorSpace, Vector2,
   Vector3,
 } from 'three';
 import type { Brush } from '../paint/brush';
@@ -8,7 +8,9 @@ import { CHANNELS, filmColor, WATER } from '../paint/pigments';
 const RINGS = 6;
 const SIDES = 3;
 const HAIR_LIGHT = [0.5, 0.25, 0.1], HAIR_DARK = [0.24, 0.1, 0.035];
+/** Skaftets längd, och hela penselns längd bakom borsten. */
 const HANDLE = 0.17;
+export const BRUSH_BACK = 0.19;
 
 const free = new Vector3(), root = new Vector3(), bend = new Vector3(), tip = new Vector3(), control = new Vector3();
 const point = new Vector3(), tangent = new Vector3(), sideA = new Vector3(), sideB = new Vector3();
@@ -58,24 +60,24 @@ export class BrushView {
   private handle(): Mesh[] {
     const { spec } = this.brush;
     const metal = new MeshStandardMaterial({ color: 0xd4d6d8, metalness: 1, roughness: 0.24 });
-    const wood = new MeshStandardMaterial({ color: 0xc8955a, roughness: 0.38 });
+    const wood = new MeshStandardMaterial({ map: lacquer(spec), roughness: 0.2, envMapIntensity: 1.3 });
     const flat = spec.shape === 'flat';
     const w = spec.width / 2 + 0.0004, t = spec.thickness / 2 + 0.0004;
     const neck = Math.min(0.0055, Math.max(0.0028, spec.width * 0.42));
     const ferruleLength = 0.022;
     // Hylsan är platt vid borsten och rund vid skaftet.
-    const ferruleShape = new CylinderGeometry(1, 1, ferruleLength, 28, 6, false).rotateX(Math.PI / 2).translate(0, 0, ferruleLength / 2);
+    const ferruleShape = new CylinderGeometry(1, 1, ferruleLength, 36, 24, false).rotateX(Math.PI / 2).translate(0, 0, ferruleLength / 2);
     const position = ferruleShape.attributes.position!;
     for (let i = 0; i < position.count; i++) {
       const z = position.getZ(i), k = z / ferruleLength;
-      const crimp = 1 + 0.06 * Math.exp(-(((k - 0.72) / 0.05) ** 2));
+      const crimp = 1 - 0.05 * Math.exp(-(((k - 0.62) / 0.035) ** 2)) - 0.05 * Math.exp(-(((k - 0.8) / 0.035) ** 2));
       position.setXY(i, position.getX(i) * (w + (neck - w) * k) * crimp, position.getY(i) * (t + (neck - t) * k) * crimp);
     }
     ferruleShape.computeVertexNormals();
     const profile = [
       [neck, 0], [neck * 1.25, 0.018], [neck * 1.3, 0.035], [neck * 0.95, 0.08], [neck * 0.7, HANDLE - 0.01], [neck * 0.5, HANDLE - 0.002], [0, HANDLE],
     ].map(([r, z]) => new Vector2(r, z));
-    const handle = new LatheGeometry(profile, 20).rotateX(Math.PI / 2).translate(0, 0, ferruleLength - 0.001);
+    const handle = new LatheGeometry(smooth(profile), 24).rotateX(Math.PI / 2).translate(0, 0, ferruleLength - 0.001);
     const meshes = [new Mesh(ferruleShape, metal), new Mesh(handle, wood)];
     if (!flat) meshes[1]!.scale.set(1.15, 1.15, 1);
     for (const mesh of meshes) mesh.castShadow = true;
@@ -164,3 +166,38 @@ export class BrushView {
   }
 }
 const sample = new Float32Array(CHANNELS);
+
+/** Mjuk kurva genom punkterna, så att skaftet inte får kanter. */
+function smooth(points: Vector2[]): Vector2[] {
+  const curve = new SplineCurve(points).getPoints(48);
+  curve[curve.length - 1]!.x = 0;
+  return curve.map((p) => new Vector2(Math.max(0, p.x), p.y));
+}
+
+/** Lackat skaft: rött trä, guldtryck med storleken och mörk doppad ände. */
+function lacquer(spec: Brush['spec']): CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128; canvas.height = 1024;
+  const c = canvas.getContext('2d')!;
+  // v = 0 vid hylsan ligger nederst i bilden.
+  c.fillStyle = '#7d2118'; c.fillRect(0, 0, 128, 1024);
+  for (let i = 0; i < 90; i++) {
+    c.fillStyle = `rgba(${i % 2 ? '40,6,2' : '190,80,50'},.09)`;
+    c.fillRect((i * 37) % 128, 0, 1 + (i % 3), 1024);
+  }
+  c.fillStyle = '#171313'; c.fillRect(0, 0, 128, 150);
+  c.fillStyle = '#d8b25c'; c.fillRect(0, 150, 128, 8); c.fillRect(0, 985, 128, 6);
+  c.save();
+  c.translate(64, 640);
+  c.rotate(-Math.PI / 2);
+  c.scale(1.7, 1);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.font = '600 30px Georgia, serif';
+  c.fillText(spec.name, 0, 0);
+  c.restore();
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}

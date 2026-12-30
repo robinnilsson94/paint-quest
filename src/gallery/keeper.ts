@@ -9,12 +9,15 @@ export class Keeper {
   private id: string = crypto.randomUUID();
   private savedEdits: number;
   private since = 0;
+  private opened = false;
+  /** Målningen på duken finns i listan. */
+  private kept = false;
   private jobs = 0;
   private asked = false;
   private readonly waiting = new Map<number, { resolve(): void; reject(error: Error): void }>();
   private readonly worker = new Worker(new URL('./saveWorker.ts', import.meta.url), { type: 'module' });
 
-  constructor(private readonly surface: PaintSurface, private readonly onError: (error: unknown) => void) {
+  constructor(private readonly surface: PaintSurface, private readonly onError: (error: unknown) => void, private readonly clear: () => void) {
     this.savedEdits = surface.edits;
     this.worker.onmessage = ({ data }: MessageEvent<{ job: number; error?: string }>) => {
       const job = this.waiting.get(data.job);
@@ -27,6 +30,9 @@ export class Keeper {
       this.waiting.clear();
     };
   }
+
+  /** Ingen har målat något på duken. */
+  get blank(): boolean { return !this.opened && !this.unsaved && !this.kept; }
 
   get unsaved(): boolean { return this.surface.edits !== this.savedEdits; }
 
@@ -54,6 +60,7 @@ export class Keeper {
       if (this.id === id && this.savedEdits === edits) this.savedEdits = before;
       throw error;
     }
+    if (this.id === id) this.kept = true;
     return true;
   }
 
@@ -68,7 +75,8 @@ export class Keeper {
   /** Den gamla målningen sparas innan duken byts. Går det inte ligger den kvar. Sant om något sparades. */
   async fresh(): Promise<boolean> {
     const saved = await this.save();
-    this.surface.clear();
+    this.clear();
+    this.opened = this.kept = false;
     this.id = crypto.randomUUID();
     this.savedEdits = this.surface.edits;
     return saved;
@@ -78,6 +86,7 @@ export class Keeper {
     await this.save();
     this.surface.restore(await decode(painting));
     this.id = painting.id;
+    this.opened = true;
     this.savedEdits = this.surface.edits;
   }
 

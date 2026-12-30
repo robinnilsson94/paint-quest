@@ -1,4 +1,4 @@
-import { CHANNELS, WATER } from './pigments';
+import { CHANNELS, medium, WATER } from './pigments';
 import type { PaintSurface } from './surface';
 
 export interface BrushSpec {
@@ -199,7 +199,7 @@ export class Brush {
   /** Ett strå dras över ytan. Allt som lämnar strået hamnar på ytan och tvärtom. */
   private drag(surface: PaintSurface, i: number, x0: number, y0: number, x1: number, y1: number, contact: number, side: number): void {
     const { tip, store, tipSum, storeSum, channels } = this;
-    const active = channels.length, share = DEPOSIT * this.flow[i]!;
+    const active = channels.length, share = DEPOSIT * this.flow[i]! * (medium.flows ? 1.9 : 1);
     const { columns, rows, cell, paint, film, tooth, touched, clock } = surface;
     let cx = x0 / cell + columns / 2 - 0.5, cy = y0 / cell + rows / 2 - 0.5;
     const dx = (x1 - x0) / cell, dy = (y1 - y0) / cell, distance = Math.hypot(dx, dy);
@@ -242,6 +242,8 @@ export class Brush {
       storeSum[i] = storeTotal;
 
       const load = Math.min(1, tipTotal / TIP);
+      // Torr akvarellfärg fastnar knappt på en torr pensel. Vattnet löser upp den.
+      const solve = medium.dryPickup + (1 - medium.dryPickup) * Math.min(1, (tip[base + WATER]! / (tipTotal + 1)) * 4);
       const room = Math.max(0, 1 - tipTotal / (TIP * 3.5));
       for (let corner = 0; corner < 4; corner++) {
         const ox = corner & 1, oy = corner >> 1;
@@ -254,7 +256,7 @@ export class Brush {
         const grip = Math.min(1, Math.max(0, (tooth[at]! - 1 + reach) * 4)) * weight * contact * amount;
         if (grip <= 0) continue;
         const o = at * CHANNELS;
-        const lifted = h > 1e-4 ? Math.min(PICKUP * h, PICKUP_MAX) * grip * room / h : 0;
+        const lifted = h > 1e-4 ? Math.min(PICKUP * h, PICKUP_MAX) * grip * room * solve / h : 0;
         const left = share * grip * (h > 1200 ? Math.max(0, 1 - (h - 1200) / 600) : 1);
         const plowed = h > 15 && (plowX || plowY) ? PLOW * grip : 0;
         const side = (at + plowY * columns + plowX) * CHANNELS;
@@ -270,7 +272,7 @@ export class Brush {
         film[at] = filmTotal;
         touched[at] = clock;
         if (plowed) { film[side / CHANNELS] = sideTotal; touched[side / CHANNELS] = clock; }
-        if (paint[o + WATER]! > 0.5) surface.wet();
+        if (paint[o + WATER]! > 0.5) surface.wet(ix + ox, iy + oy);
       }
       tipSum[i] = tipTotal;
     }
@@ -322,9 +324,14 @@ export class Brush {
     }
   }
 
+  /** Gör penseln ren och torr, till exempel vid byte av färgtyp. */
+  clean(): void {
+    for (const part of [this.tip, this.store, this.tipSum, this.storeSum]) part.fill(0);
+  }
+
   /** Vattnet i borsten rinner av och dunstar när penseln är i luften. */
   drain(dt: number): void {
-    const keep = Math.exp(-dt / 14);
+    const keep = Math.exp(-dt / (medium.flows ? 60 : 14));
     for (let i = 0; i < this.count; i++) {
       const w = i * CHANNELS + WATER;
       const a = this.tip[w]! * (1 - keep), b = this.store[w]! * (1 - keep);

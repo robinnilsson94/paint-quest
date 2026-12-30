@@ -13,7 +13,7 @@ export class SurfaceView {
   private readonly corner = new Vector2();
   private ready = false;
 
-  constructor(readonly surface: PaintSurface, geometry: BufferGeometry, reliefMeters = 0) {
+  constructor(readonly surface: PaintSurface, geometry: BufferGeometry, reliefMeters = 0, readonly clear = false) {
     const make = (data: Uint8Array, srgb: boolean, mipmaps: boolean): DataTexture => {
       const texture = new DataTexture(data as Uint8Array<ArrayBuffer>, surface.columns, surface.rows, RGBAFormat, UnsignedByteType);
       texture.colorSpace = srgb ? SRGBColorSpace : NoColorSpace;
@@ -28,9 +28,10 @@ export class SurfaceView {
     this.sources = [make(surface.color, true, false), make(surface.normal, false, false)];
     for (const texture of this.targets) texture.needsUpdate = true;
 
-    const material = new MeshStandardMaterial({ map: this.targets[0], normalMap: this.targets[1], roughness: 1 });
+    const material = new MeshStandardMaterial({ map: this.targets[0], normalMap: this.targets[1], roughness: clear ? 0.38 : 1 });
+    if (clear) Object.assign(material, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
+      if (!clear) shader.fragmentShader = shader.fragmentShader.replace(
         '#include <roughnessmap_fragment>', 'float roughnessFactor = texture2D( map, vMapUv ).a;',
       );
       if (reliefMeters > 0) {
@@ -40,7 +41,7 @@ export class SurfaceView {
         ).replace('#include <common>', '#include <common>\nuniform sampler2D normalMap;');
       }
     };
-    material.customProgramCacheKey = () => `paint-${reliefMeters}`;
+    material.customProgramCacheKey = () => `paint-${reliefMeters}-${clear}`;
     this.mesh = new Mesh(geometry, material);
     this.mesh.receiveShadow = true;
   }
@@ -52,7 +53,18 @@ export class SurfaceView {
       this.ready = true;
       return;
     }
-    for (const rect of areas) this.send(renderer, rect);
+    areas.forEach((rect, i) => {
+      // De förminskade nivåerna räknas om en gång, efter sista området.
+      for (const texture of this.targets) texture.generateMipmaps = i === areas.length - 1;
+      this.send(renderer, rect);
+    });
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    for (const texture of [...this.targets, ...this.sources]) texture.dispose();
   }
 
   private send(renderer: WebGLRenderer, rect: Rect): void {
