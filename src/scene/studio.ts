@@ -89,6 +89,8 @@ export class Studio {
     const body = shaded(new Mesh(new BoxGeometry(width, height, depth), cloth));
     body.position.set(0, height / 2, -0.0004);
     const material = new MeshStandardMaterial({ map: wood, roughness: 0.62 });
+    // Träets sidor sedda rakt från kanten lyste annars igenom duken som tunna streck.
+    Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 1 });
     const beam = (length: number, w: number, d: number): Mesh => {
       const geometry = new BoxGeometry(length, w, d);
       const uv = geometry.attributes.uv!;
