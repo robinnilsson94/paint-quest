@@ -324,6 +324,32 @@ export class Brush {
     }
   }
 
+  /** Färg som inte sitter fast mellan stråna, och hur stor del av den som är vatten. */
+  loose(): { loose: number; wetness: number } {
+    let total = 0, water = 0;
+    for (let i = 0; i < this.count; i++) { total += this.storeSum[i]!; water += this.store[i * CHANNELS + WATER]!; }
+    return { loose: Math.max(0, total - 0.08 * STORE * this.count), wetness: total > 0 ? water / total : 0 };
+  }
+
+  /** Tar en droppe ur strån som sitter bredvid varandra. Lägger färgen i `out` och returnerar hur mycket det blev. */
+  shed(volume: number, out: Float64Array): number {
+    let taken = 0;
+    const start = Math.floor(Math.random() * this.count);
+    for (let n = 0; n < this.count && taken < volume * 0.999; n++) {
+      const i = (start + n) % this.count, sum = this.storeSum[i]!;
+      const share = sum > 1 ? Math.min(0.3, (volume - taken) / sum) : 0;
+      if (!share) continue;
+      for (let c = 0; c < CHANNELS; c++) {
+        const o = i * CHANNELS + c, m = this.store[o]! * share;
+        this.store[o] = this.store[o]! - m;
+        out[c] = out[c]! + m;
+      }
+      this.storeSum[i] = sum * (1 - share);
+      taken += sum * share;
+    }
+    return taken;
+  }
+
   /** Gör penseln ren och torr, till exempel vid byte av färgtyp. */
   clean(): void {
     for (const part of [this.tip, this.store, this.tipSum, this.storeSum]) part.fill(0);
@@ -352,4 +378,6 @@ export class Brush {
 export class Cup {
   readonly pigment = new Float64Array(WATER);
   clear(): void { this.pigment.fill(0); }
+  /** En droppe färg som ramlar i vattnet. */
+  catch(mix: ArrayLike<number>): void { for (let c = 0; c < WATER; c++) this.pigment[c] = this.pigment[c]! + mix[c]! / STORE; }
 }

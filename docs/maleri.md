@@ -10,9 +10,10 @@ All mängd färg mäts i µm höjd per ruta. En ruta på duken är 0,31 mm. Inge
 - **Torkning.** Färg som får vara i fred i 50–120 sekunder, beroende på tjocklek, bakas in i underlaget. Riktig akryl torkar långsammare, men så länge vill ingen vänta. Paletten torkar inte.
 
 - **Färgtyper.** Akryl är tjock och ligger kvar där den hamnar. Akvarell är genomskinlig, flyter ut i vattnet, samlar pigment i kanterna och blir kornig. Vattenfärg är täckande och matt.
+- **Stänk.** När handen svänger eller bromsar vill färgen fortsätta rakt fram. Är den kraften större än vad som håller kvar färgen i borsten lossnar droppar, lättare ju blötare färgen är. De faller med tyngdkraft och luftmotstånd. Fläckens storlek följer av fart, droppstorlek och seghet, och en sned träff ger en avlång fläck. Stora blöta droppar rinner nerför duken.
 - **Andra ytor.** Trä, glas, porslin, papper och bord har egna genomskinliga färglager som skapas först när man målar på dem.
 
-Förenklingar: akryl rinner inte, torkad akvarell går inte att lösa upp igen, och vattnet i glaset är inte en vätskesimulering. Tuber och penselskaft går inte att måla på.
+Förenklingar: akryl rinner bara från stänk, droppar som missar bordet försvinner, torkad akvarell går inte att lösa upp igen, och vattnet i glaset är inte en vätskesimulering. Tuber och penselskaft går inte att måla på.
 
 ## Källor
 

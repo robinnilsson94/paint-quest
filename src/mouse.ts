@@ -73,7 +73,7 @@ export class Mouse {
     x.set(1, 0, 0).addScaledVector(axis, -axis.x).normalize();
     y.crossVectors(axis, x);
     turn.setFromRotationMatrix(matrix.makeBasis(x, y, axis));
-    painter.move(item, target.addScaledVector(axis, length), turn, dt);
+    painter.move(item, target.addScaledVector(axis, length), turn, dt, false);
   }
 }
 

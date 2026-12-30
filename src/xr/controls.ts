@@ -201,8 +201,8 @@ export class Controls {
     if (pointer.pulse > 0 || !thing || thing.kind === 'prop') return;
     let strength = squeezing ? 0.1 : 0;
     if (thing.kind === 'brush') {
-      const { contact, speed, water } = thing.item.feel;
-      strength = contact > 0 ? 0.04 + contact * 0.2 * Math.min(1, speed * 5) + (contact > 0.95 ? 0.12 : 0) : water * 0.12;
+      const { contact, speed, water, spatter } = thing.item.feel;
+      strength = contact > 0 ? 0.04 + contact * 0.2 * Math.min(1, speed * 5) + (contact > 0.95 ? 0.12 : 0) : Math.max(water * 0.12, spatter * 0.35);
     }
     if (strength < 0.03) return;
     buzz(source, strength, 30);

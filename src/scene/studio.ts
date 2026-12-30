@@ -86,6 +86,7 @@ export class Studio {
   };
   /** Allt som går att måla på. Duken och paletten först. */
   readonly paintables: Paintable[] = [];
+  private readonly table: Paintable;
   support: Support = 'canvas';
   private readonly wood = woodTextures([216, 172, 118], [146, 98, 54]);
   private readonly waterParts: Mesh<BufferGeometry, MeshStandardMaterial>[] = [];
@@ -127,6 +128,7 @@ export class Studio {
     table.object.position.y = 0.0006;
     setup.add(table.object);
     this.paintables.push(table);
+    this.table = table;
 
     for (const prop of Object.values(props)) {
       setup.add(prop.group, prop.shade);
@@ -156,6 +158,9 @@ export class Studio {
   }
 
   /** Torkar bort färg från allt utom duken och paletten. */
+  /** Bordets färglager är stort. Det skapas i förväg så att det inte hackar när den första droppen landar. */
+  prepare(): void { this.table.surface(); }
+
   wipe(): void { for (const paintable of this.paintables) paintable.wipe(); }
 
   update(dt: number, renderer: WebGLRenderer): void {
@@ -288,7 +293,9 @@ export class Studio {
     geometry.setIndex(index);
     geometry.computeVertexNormals();
     const view = new SurfaceView(surface, geometry, RELIEF * 1e-6);
-    const top = new Paintable({ kind: 'plane', width, height }, { depth: 0.09 }, view);
+    const covers = (x: number, y: number): boolean =>
+      Math.abs((2 * x) / width) ** 2.5 + Math.abs((2 * y) / height) ** 2.5 < 1 && Math.hypot(x - THUMB.x, y - THUMB.y) > THUMB.radius;
+    const top = new Paintable({ kind: 'plane', width, height }, { depth: 0.09, covers }, view);
     this.paintables.splice(1, 0, top);
     top.object.position.y = lift + thickness;
     top.object.rotation.x = -Math.PI / 2;
@@ -437,11 +444,12 @@ export class Studio {
       ['Blanda', 'Dra ihop färger mitt på paletten.'],
       ['Tvätta', 'Rör om i vattnet tills borsten är ren.'],
       ['Byt pensel', 'Ta en annan ur burken, eller för spaken åt sidan.'],
+      ['Skvätta', 'Svep en blöt pensel snabbt i luften.'],
       ['Flytta', 'Duk, palett, glas, burk och lapp går att ta upp.'],
       ['Meny', 'A, B, X eller Y.'],
     ];
     rows.forEach(([title, text], i) => {
-      const y = 160 + i * 68;
+      const y = 150 + i * 62;
       c.font = '600 30px system-ui, sans-serif';
       c.fillText(title!, 60, y);
       c.font = '27px system-ui, sans-serif';

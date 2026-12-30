@@ -5,6 +5,11 @@ export interface Rect { x0: number; y0: number; x1: number; y1: number }
 /** En klick färg, som när den nyss tryckts ur tuben. */
 export interface Blob { pigment: number; x: number; y: number; radius: number; height: number }
 
+/** En droppe som träffar ytan. Fart längs ytan (u, v) och in i den (n) i m/s, storlek i meter, `mix` i färg per duk-ruta. */
+export interface Splash { x: number; y: number; u: number; v: number; n: number; size: number; mix: ArrayLike<number> }
+/** Färg som rinner nerför ytan i en rännil. */
+interface Run { x: number; y: number; half: number; wait: number; pace: number }
+
 interface Options {
   /** Storlek i meter. */
   width: number;
@@ -74,6 +79,7 @@ export class PaintSurface {
   private hasWater = false;
   /** Blocken där vatten kan rinna, i den ordning de ska räknas. */
   private flowing = new Map<number, number>();
+  private runs: Run[] = [];
   private slumping: (Rect & { left: number }) | null = null;
   /** Hur mycket ytan lutar: 1 = lodrät, 0 = ligger ner. */
   steepness = 0;
@@ -120,6 +126,7 @@ export class PaintSurface {
     this.gloss.fill(0);
     this.flowing.clear();
     this.slumping = null;
+    this.runs = [];
     this.hasWater = false;
     this.used.fill(false);
     for (const blob of this.blobs) this.lay(blob);
@@ -132,17 +139,18 @@ export class PaintSurface {
     if (x1 < x0 || y1 < y0) return;
     // Områden långt ifrån varandra hålls isär. Annars räknas allt mellan penseln och det som torkar om.
     const area = (x1 - x0 + 1) * (y1 - y0 + 1);
-    let last: Rect | undefined;
+    let nearest: Rect | undefined, least = Infinity;
     for (const d of this.dirty) {
       const ux0 = Math.min(d.x0, x0), uy0 = Math.min(d.y0, y0), ux1 = Math.max(d.x1, x1), uy1 = Math.max(d.y1, y1);
-      last = d;
-      if ((ux1 - ux0 + 1) * (uy1 - uy0 + 1) > 1.3 * (area + (d.x1 - d.x0 + 1) * (d.y1 - d.y0 + 1)) + 2000) continue;
+      const both = (ux1 - ux0 + 1) * (uy1 - uy0 + 1), own = (d.x1 - d.x0 + 1) * (d.y1 - d.y0 + 1);
+      if (both - own < least) { least = both - own; nearest = d; }
+      if (both > 1.3 * (area + own) + 2000) continue;
       d.x0 = ux0; d.y0 = uy0; d.x1 = ux1; d.y1 = uy1;
       return;
     }
-    if (last && this.dirty.length >= 8) {
-      last.x0 = Math.min(last.x0, x0); last.y0 = Math.min(last.y0, y0);
-      last.x1 = Math.max(last.x1, x1); last.y1 = Math.max(last.y1, y1);
+    if (nearest && this.dirty.length >= 12) {
+      nearest.x0 = Math.min(nearest.x0, x0); nearest.y0 = Math.min(nearest.y0, y0);
+      nearest.x1 = Math.max(nearest.x1, x1); nearest.y1 = Math.max(nearest.y1, y1);
     } else this.dirty.push({ x0, y0, x1, y1 });
   }
 
@@ -165,6 +173,7 @@ export class PaintSurface {
   update(dt: number): void {
     this.clock += dt;
     if (this.slumping) this.slump(dt);
+    if (this.runs.length) this.run(dt);
     if (this.flowing.size) this.flow();
     if (this.hasWater) this.evaporate(dt);
     if (this.options.dries) this.harden(DRY_CELLS);
@@ -175,6 +184,7 @@ export class PaintSurface {
     if (!this.options.dries) return;
     this.drying = 0;
     this.harden(Infinity, true);
+    this.runs = [];
     this.flowing.clear();
   }
 
@@ -382,6 +392,122 @@ export class PaintSurface {
       x1: Math.max(s?.x1 ?? 0, cx + reach), y1: Math.max(s?.y1 ?? 0, cy + reach), left: 0.8,
     };
     this.touch(cx - r, cy - r, cx + r, cy + r);
+  }
+
+  /**
+   * En droppe slår i ytan. Hur långt den plattas ut beror på fart och seghet, och träffar den snett blir fläcken
+   * avlång i färdriktningen. Hårda träffar kastar ut små stänk framför sig.
+   */
+  splash({ x, y, u, v, n, size, mix }: Splash): void {
+    let total = 0;
+    for (let c = 0; c < CHANNELS; c++) total += mix[c]!;
+    if (total <= 0) return;
+    const speed = Math.max(0.3, Math.hypot(u, v, n)), water = mix[WATER]! / total;
+    // Seghet i Pa·s: från tubfärg till nästan vatten. Vattenfärgerna är lösare från början.
+    const viscosity = (medium.flows ? 0.05 : 1.2) * Math.exp(-7 * water) + 0.001;
+    const weber = (1000 * speed * speed * size) / 0.05, ohnesorge = viscosity / Math.sqrt(1000 * 0.05 * size);
+    const spread = Math.min(4.5, Math.max(1.25, 0.61 * (weber / ohnesorge) ** 0.166));
+    // Sinus för träffvinkeln: 1 = rakt på.
+    const angle = Math.min(1, Math.max(0.22, n / speed)), along = Math.hypot(u, v);
+    const cos = along > 0.01 ? u / along : 1, sin = along > 0.01 ? v / along : 0;
+    const width = size * spread * (0.6 + 0.4 * angle), length = width / angle;
+    const force = Math.min(1, Math.max(0, weber * angle * angle - 60) / 700) * Math.min(1, 0.12 / ohnesorge);
+    const specks = Math.round(force * 7 * Math.random() + (angle < 0.6 ? 1.5 * Math.random() : 0));
+    const shed = specks * 0.025;
+    // Kvantiteterna är per ruta på duken. Andra ytor har större rutor.
+    const scale = (0.4 / 1280) ** 2 / this.cell ** 2;
+    this.stain(x, y, length / 2, width / 2, cos, sin, mix, scale * (1 - shed), angle);
+    for (let i = 0; i < specks; i++) {
+      const way = (Math.random() - 0.5) * (angle < 0.7 ? 1.1 : 6.28), far = (length / 2) * (1.15 + 1.6 * Math.random());
+      const c = cos * Math.cos(way) - sin * Math.sin(way), s = sin * Math.cos(way) + cos * Math.sin(way);
+      const r = width * (0.04 + 0.06 * Math.random());
+      this.stain(x + c * far, y + s * far, r * 1.5, r, c, s, mix, scale * 0.025, 1);
+    }
+    this.edits++;
+    // På en lodrät yta orkar en stor lös droppe inte sitta kvar. Vattenfärgerna rinner av sig själva.
+    const height = (total * scale * this.cell ** 2) / (Math.PI * 0.25 * width * length);
+    if (!medium.flows && this.steepness > 0.5 && water > 0.3 && height > 80 && width > 0.0026) {
+      this.runs.push({
+        x: Math.floor(x / this.cell + this.columns / 2), y: Math.floor(y / this.cell + this.rows / 2),
+        half: Math.max(1, Math.round((width / this.cell) * 0.12)), wait: 0, pace: 0.02 + 0.05 * water * Math.random(),
+      });
+    }
+  }
+
+  /** Lägger en fläck med halvaxlarna `a` och `b` (meter), vriden längs (cos, sin). Fördelar exakt `mix * scale`. */
+  private stain(x: number, y: number, a: number, b: number, cos: number, sin: number, mix: ArrayLike<number>, scale: number, angle: number): void {
+    const { columns, rows, cell, paint, film } = this;
+    const cx = x / cell + columns / 2 - 0.5, cy = y / cell + rows / 2 - 0.5;
+    const ra = Math.max(0.6, a / cell), rb = Math.max(0.6, b / cell), reach = Math.ceil(Math.max(ra, rb) * 1.25 + 1);
+    const p1 = Math.random() * 6.28, p2 = Math.random() * 6.28, p3 = Math.random() * 6.28, rough = rb > 2 ? 1 : 0;
+    const x0 = Math.max(1, Math.floor(cx - reach)), x1 = Math.min(columns - 2, Math.ceil(cx + reach));
+    const y0 = Math.max(1, Math.floor(cy - reach)), y1 = Math.min(rows - 2, Math.ceil(cy + reach));
+    if (x1 < x0 || y1 < y0) return;
+    let weights = 0;
+    const span = x1 - x0 + 1, shape = new Float32Array(span * (y1 - y0 + 1));
+    for (let py = y0, k = 0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++, k++) {
+        const dx = px - cx, dy = py - cy;
+        const s = (dx * cos + dy * sin) / ra;
+        // En sned träff ger en droppform som smalnar av framåt.
+        const t = (dy * cos - dx * sin) / (rb * (1 - 0.55 * (1 - angle) * Math.max(-0.4, s)));
+        const way = Math.atan2(t, s);
+        const edge = 1 + rough * (0.05 * Math.sin(3 * way + p1) + 0.045 * Math.sin(7 * way + p2) + 0.03 * Math.sin(13 * way + p3));
+        const d = Math.hypot(s, t) / edge;
+        const cover = Math.min(1, Math.max(0, (1 - d) * rb + 0.5));
+        // Droppen är lite tjockare i kanten, dit vätskan trycktes ut.
+        weights += shape[k] = cover * (0.75 + 0.45 * Math.exp(-(((d - 0.78) / 0.16) ** 2)));
+      }
+    }
+    if (weights <= 0) return;
+    for (let py = y0, k = 0; py <= y1; py++) {
+      for (let px = x0; px <= x1; px++, k++) {
+        const share = (shape[k]! / weights) * scale;
+        if (!share) continue;
+        const i = py * columns + px;
+        let added = 0;
+        for (let c = 0; c < CHANNELS; c++) {
+          const m = mix[c]! * share;
+          paint[i * CHANNELS + c] = paint[i * CHANNELS + c]! + m;
+          added += m;
+        }
+        film[i] = film[i]! + added;
+        this.touched[i] = this.clock;
+        if (paint[i * CHANNELS + WATER]! > 0.5) this.wet(px, py);
+      }
+    }
+    for (let c = 0; c < CHANNELS; c++) if (mix[c]! > 0) this.used[c] = true;
+    this.touch(x0, y0, x1, y1);
+  }
+
+  /** Rännilarna tar med sig det mesta av färgen neråt och lämnar ett tunt spår. */
+  private run(dt: number): void {
+    const { columns, film } = this, channels = this.present();
+    this.runs = this.runs.filter((run) => {
+      const top = run.y;
+      run.wait += (run.pace * dt) / this.cell;
+      let alive = true;
+      for (; run.wait >= 1 && alive; run.wait--) {
+        if (run.y < 3) { alive = false; break; }
+        // Rännilen vinglar lite.
+        if (Math.random() < 0.06) run.x += Math.random() < 0.5 ? -1 : 1;
+        if (run.x - run.half < 2 || run.x + run.half > columns - 3) { alive = false; break; }
+        let most = 0;
+        for (let k = -run.half; k <= run.half; k++) {
+          const i = run.y * columns + run.x + k, h = film[i]!;
+          if (h > most) most = h;
+          if (h < 12) continue;
+          this.shift(i, i - columns, 0.96 * (1 - 6 / h), 0.97 * (1 - 6 / h), channels);
+          this.touched[i - columns] = this.clock;
+        }
+        run.y--;
+        // Farten avtar när droppen tunnas ut.
+        run.pace *= 0.997;
+        if (most < 22) alive = false;
+      }
+      if (run.y !== top) this.touch(run.x - run.half - 3, run.y - 1, run.x + run.half + 3, top + 1);
+      return alive;
+    });
   }
 
   /** Vilka pigment som kan finnas på ytan, som en lista. */

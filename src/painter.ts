@@ -6,10 +6,11 @@ import { BrushView } from './scene/brushView';
 import { CUP, JAR } from './scene/layout';
 import type { Paintable } from './scene/paintable';
 import type { Studio } from './scene/studio';
+import { Spatter, Swing } from './spatter';
 import { Tube } from './scene/tube';
 
 const inverse = new Matrix4(), local = new Matrix4();
-const position = new Vector3(), quaternion = new Quaternion(), normal = new Vector3(), tip = new Vector3();
+const position = new Vector3(), quaternion = new Quaternion(), normal = new Vector3(), tip = new Vector3(), inCup = new Vector3();
 const ONE = new Vector3(1, 1, 1);
 const UPRIGHT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2);
 
@@ -22,7 +23,8 @@ export class BrushItem {
   readonly view: BrushView;
   where: 'jar' | 'held' | 'loose' = 'jar';
   /** Vad som ska kännas i handen. */
-  readonly feel = { contact: 0, speed: 0, water: 0 };
+  readonly feel = { contact: 0, speed: 0, water: 0, spatter: 0 };
+  readonly swing = new Swing();
   on: Paintable | null = null;
   lift = 0;
   stir = 0;
@@ -39,7 +41,8 @@ export class BrushItem {
     this.brush.lift();
     this.on = null;
     this.tracking = false;
-    this.stir = this.feel.contact = this.feel.speed = this.feel.water = 0;
+    this.stir = this.feel.contact = this.feel.speed = this.feel.water = this.feel.spatter = 0;
+    this.swing.reset();
   }
 }
 
@@ -48,8 +51,10 @@ export class Painter {
   readonly items = BRUSHES.map((_, i) => new BrushItem(i));
   readonly tubes = [0, 1, 2, 3, 4, 5, 6, 7].map((pigment) => new Tube(pigment));
   readonly cup = new Cup();
+  readonly spatter: Spatter;
 
   constructor(private readonly studio: Studio, private readonly renderer: WebGLRenderer) {
+    this.spatter = new Spatter(studio, this.cup);
     for (const item of this.items) this.store(item);
   }
 
@@ -76,8 +81,8 @@ export class Painter {
     this.studio.scene.add(item.view.group);
   }
 
-  /** Flyttar penseln till handens läge. Hylsan stannar mot ytan även om handen går igenom. */
-  move(item: BrushItem, at: Vector3, turn: Quaternion, dt: number): void {
+  /** Flyttar penseln till handens läge. Hylsan stannar mot ytan även om handen går igenom. `flings`: om snabba svep skvätter. */
+  move(item: BrushItem, at: Vector3, turn: Quaternion, dt: number, flings = true): void {
     const { brush, view, feel } = item, { spec } = brush, { length } = spec;
     feel.contact = feel.speed = feel.water = 0;
     position.copy(at);
@@ -105,6 +110,8 @@ export class Painter {
       brush.stroke(paint, { x: e[12]!, y: e[13]!, z: e[14]! + push - height, m });
     }
     const touching = surface !== null && brush.pressure > 0;
+    const dipped = this.inWater(tip);
+    if (flings) feel.spatter = this.spatter.fling(item.swing, brush, tip, turn, !touching && !dipped, dt);
     view.group.position.copy(position);
     view.group.quaternion.copy(turn);
     view.group.updateMatrixWorld(true);
@@ -150,6 +157,7 @@ export class Painter {
 
   /** Allt som sker oavsett om penslarna används. */
   update(dt: number): void {
+    this.spatter.update(dt);
     this.studio.update(dt, this.renderer);
     let stir = 0;
     for (const item of this.items) stir = Math.max(stir, item.stir);
@@ -160,6 +168,7 @@ export class Painter {
   use(id: MediumId): void {
     if (medium.id === id) return;
     for (const { view } of this.studio.paintables) view?.surface.bake();
+    this.spatter.clear();
     useMedium(MEDIUMS[id]);
     for (const { brush, view, where } of this.items) {
       brush.lift();
@@ -170,9 +179,8 @@ export class Painter {
   }
 
   private inWater(point: Vector3): boolean {
-    position.copy(point);
-    this.studio.props.cup.group.worldToLocal(position);
-    return Math.hypot(position.x, position.z) < CUP.radius && position.y > 0 && position.y < CUP.water;
+    this.studio.props.cup.group.worldToLocal(inCup.copy(point));
+    return Math.hypot(inCup.x, inCup.z) < CUP.radius && inCup.y > 0 && inCup.y < CUP.water;
   }
 
   private toLocal(paintable: Paintable, at: Vector3, turn: Quaternion): void {

@@ -13,7 +13,12 @@ type Shape =
   /** Utsidan av en cylinder runt Y-axeln, med origo på halva höjden. */
   | { kind: 'cylinder'; radius: number; height: number };
 
+/** Där något flygande träffar: läge på ytan, fart längs den (u, v) och in i den (n), och när mellan 0 och 1. */
+export interface Hit { t: number; x: number; y: number; u: number; v: number; n: number }
+
 interface Options {
+  /** Om en punkt finns på föremålet, när det inte är en rektangel. */
+  covers?(x: number, y: number): boolean;
   /** Rutornas sida, meter. */
   cell?: number;
   /** Så djupt bakom ytan som penseln fortfarande räknas som på den. */
@@ -33,6 +38,8 @@ export class Paintable {
   /** Ytans plan där penseln är nu: X längs ytan, Z rakt ut. För en cylinder är det tangentplanet. */
   readonly frame = new Matrix4();
   private layer: SurfaceView | null = null;
+  private readonly inward = new Matrix4();
+  private shown = 0;
 
   constructor(private readonly shape: Shape, private readonly options: Options = {}, main?: SurfaceView) {
     this.width = shape.kind === 'plane' ? shape.width : 2 * Math.PI * shape.radius;
@@ -69,6 +76,32 @@ export class Paintable {
     return true;
   }
 
+  /** Förbereder `hit` för föremålets läge just nu. */
+  aim(): void { this.inward.copy(this.object.matrixWorld).invert(); }
+
+  /** Var en sträcka träffar utsidan. */
+  hit(from: Vector3, to: Vector3, velocity: Vector3): Hit | null {
+    const { shape, inward } = this;
+    point.copy(from).applyMatrix4(inward);
+    out.copy(to).applyMatrix4(inward);
+    if (shape.kind === 'plane') {
+      if (point.z < 0 || out.z >= 0) return null;
+      const t = point.z / (point.z - out.z);
+      const x = point.x + (out.x - point.x) * t, y = point.y + (out.y - point.y) * t;
+      if (Math.abs(x) > shape.width / 2 || Math.abs(y) > shape.height / 2 || this.options.covers?.(x, y) === false) return null;
+      across.copy(velocity).transformDirection(inward).multiplyScalar(velocity.length());
+      return { t, x, y, u: across.x, v: across.y, n: -across.z };
+    }
+    const { radius } = shape, dx = out.x - point.x, dz = out.z - point.z;
+    const a = dx * dx + dz * dz, b = point.x * dx + point.z * dz, c = point.x ** 2 + point.z ** 2 - radius ** 2;
+    if (c < 0 || b >= 0 || a === 0 || b * b < a * c) return null;
+    const t = (-b - Math.sqrt(b * b - a * c)) / a, y = point.y + (out.y - point.y) * t;
+    if (t > 1 || Math.abs(y) > shape.height / 2) return null;
+    const angle = Math.atan2(point.x + dx * t, point.z + dz * t), s = Math.sin(angle), k = Math.cos(angle);
+    across.copy(velocity).transformDirection(inward).multiplyScalar(velocity.length());
+    return { t, x: angle * radius, y, u: across.x * k - across.z * s, v: across.y, n: -(across.x * s + across.z * k) };
+  }
+
   surface(): PaintSurface {
     if (this.layer) return this.layer.surface;
     const { shape, width, height } = this;
@@ -92,6 +125,8 @@ export class Paintable {
     this.layer.surface.steepness = Math.max(0, out.setFromMatrixColumn(this.object.matrixWorld, 1).normalize().y);
     this.layer.surface.update(dt);
     this.layer.update(renderer);
+    // Ett lager som bara är förberett ritas några bilder, så att det är redo, och göms sedan tills någon målar.
+    if (this.layer.clear) this.layer.mesh.visible = this.layer.surface.edits > 0 || this.shown++ < 3;
   }
 
   /** Tar bort färglagret. Gäller inte duken och paletten. */
@@ -99,6 +134,7 @@ export class Paintable {
     if (!this.layer?.clear) return;
     this.layer.dispose();
     this.layer = null;
+    this.shown = 0;
   }
 }
 

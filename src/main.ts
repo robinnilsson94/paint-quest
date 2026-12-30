@@ -127,7 +127,7 @@ async function start(): Promise<void> {
   });
   if (import.meta.env.DEV) Object.assign(window, { app: { grabbing, menu, mouse, useKind, arrange, keeper, renderer, studio, painter, controls, camera } });
 
-  await setupEntry(renderer, () => controls.start(), () => { controls.stop(); desk(); keeper.save().catch(saveFailed); });
+  await setupEntry(renderer, () => { studio.prepare(); controls.start(); }, () => { controls.stop(); desk(); keeper.save().catch(saveFailed); });
 }
 
 async function setupEntry(renderer: WebGLRenderer, onStart: () => void, onEnd: () => void): Promise<void> {
